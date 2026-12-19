@@ -1,0 +1,16 @@
+# Binaries
+/server
+/bin/
+*.exe
+
+# Local database
+*.db
+*.db-shm
+*.db-wal
+
+# Test and coverage output
+coverage.out
+*.cover
+
+# OS files
+.DS_Store

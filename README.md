@@ -1,30 +1,88 @@
-# Go URL Shortener
+# URL Shortener (Go)
 
-Um encurtador de URLs simples, rápido e eficiente construído com **Go (Golang)**. Este projeto foi desenvolvido para explorar a criação de APIs RESTful, concorrência com Goroutines/Mutex e manipulação de dados em memória.
-
-![Go Version](https://img.shields.io/badge/go-1.21%2B-blue)
+[![CI](https://github.com/Fonsecax/URL-Shortener/actions/workflows/ci.yml/badge.svg)](https://github.com/Fonsecax/URL-Shortener/actions/workflows/ci.yml)
+![Go](https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
-## 🚀 Funcionalidades
+Encurtador de URLs em Go com persistência em SQLite, códigos em Base62, redirecionamento **301** e contagem de cliques.
 
-- **Encurtamento de URL**: Recebe uma URL longa e devolve uma URL curta.
-- **Redirecionamento**: Redireciona automaticamente quem acessa a URL curta para a original.
-- **Thread-Safe**: Utiliza `sync.RWMutex` para garantir integridade dos dados em ambiente concorrente.
-- **Armazenamento em Memória**: Foco em performance (v0.1).
+## Endpoints
 
-## 🛠️ Tecnologias
+| Método | Rota | Descrição |
+|---|---|---|
+| `POST` | `/api/links` | Cria um link curto a partir de `{"url": "https://..."}` |
+| `GET` | `/{code}` | Redireciona (301) para a URL original e incrementa o contador |
+| `GET` | `/api/links/{code}` | Retorna estatísticas do link |
+| `GET` | `/healthz` | Health check |
 
-- **Linguagem**: Go (Golang)
-- **Biblioteca Padrão**: `net/http`, `encoding/json`, `sync`
+Criar um link:
 
-## 📦 Como Rodar
+```bash
+curl -X POST http://localhost:8080/api/links \
+  -H "Content-Type: application/json" \
+  -d '{"url": "https://example.com/artigo"}'
+```
 
-### Pré-requisitos
-- Tenha o [Go instalado](https://go.dev/dl/) na sua máquina.
+Resposta:
 
-### Passo a passo
+```json
+{
+  "code": "aB3xY9z",
+  "url": "https://example.com/artigo",
+  "short_url": "http://localhost:8080/aB3xY9z",
+  "clicks": 0,
+  "created_at": "2026-12-19T20:00:00Z"
+}
+```
 
-1. Clone o repositório:
-   ```bash
-   git clone [https://github.com/SEU_USUARIO/go-url-shortener.git](https://github.com/SEU_USUARIO/go-url-shortener.git)
-   cd go-url-shortener
+## Como rodar
+
+Pré-requisito: Go 1.27+ (o `go.mod` define a versão usada no CI).
+
+```bash
+go run ./cmd/server
+```
+
+Variáveis de ambiente:
+
+| Variável | Padrão | Descrição |
+|---|---|---|
+| `PORT` | `8080` | Porta HTTP |
+| `DB_PATH` | `shortener.db` | Caminho do arquivo SQLite |
+| `BASE_URL` | `http://localhost:<PORT>` | Base usada para montar o `short_url` |
+
+## Testes
+
+```bash
+go test -race ./...
+```
+
+Os testes cobrem o repositório SQLite, criação/redirecionamento via `httptest`, validação de URL, 404, rate limit e redirecionamentos concorrentes.
+
+## Decisões de projeto
+
+- **SQLite via `modernc.org/sqlite`**: driver puro Go, sem CGO, o que simplifica o build e o container.
+- **301 em vez de 302**: o mapeamento código → URL é permanente; o navegador pode cachear o redirecionamento.
+- **WAL + uma conexão de escrita**: evita `database is locked` sob concorrência e mantém o comportamento previsível.
+- **Rate limit em memória**: 10 criações por minuto por IP. Simples de operar e suficiente para uma instância única.
+- **Códigos aleatórios em Base62**: 7 caracteres via `crypto/rand`, com retry em caso de colisão.
+
+## Docker
+
+```bash
+docker build -t url-shortener .
+docker run --rm -p 8080:8080 -v "$PWD/data:/app/data" \
+  -e DB_PATH=/app/data/shortener.db url-shortener
+```
+
+## Estrutura
+
+```text
+.
+├── cmd/server/            # main: configuração, servidor e shutdown gracioso
+├── internal/httpapi/      # rotas, handlers, rate limit e testes HTTP
+├── internal/shortener/    # validação de URL e geração de códigos
+├── internal/store/        # repositório SQLite
+├── Dockerfile
+└── Makefile
+```

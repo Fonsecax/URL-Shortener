@@ -1,0 +1,184 @@
+package httpapi
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"sync"
+	"testing"
+
+	"github.com/fonsecax/url-shortener/internal/shortener"
+	"github.com/fonsecax/url-shortener/internal/store"
+)
+
+func newTestHandler(t *testing.T) *Handler {
+	t.Helper()
+
+	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = st.Close()
+	})
+
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	return New(shortener.New(st), "http://sho.rt", logger)
+}
+
+func createLink(t *testing.T, handler http.Handler, target string) linkResponse {
+	t.Helper()
+
+	body, err := json.Marshal(createLinkRequest{URL: target})
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/api/links", bytes.NewReader(body))
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+
+	var response linkResponse
+	if err := json.NewDecoder(rec.Body).Decode(&response); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+
+	return response
+}
+
+func TestCreateAndRedirect(t *testing.T) {
+	handler := newTestHandler(t).Routes()
+	link := createLink(t, handler, "https://example.com/path?q=1")
+
+	if link.Code == "" {
+		t.Fatal("empty code")
+	}
+	if want := "http://sho.rt/" + link.Code; link.ShortURL != want {
+		t.Fatalf("short_url = %q, want %q", link.ShortURL, want)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/"+link.Code, nil)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusMovedPermanently {
+		t.Fatalf("redirect status = %d, want %d", rec.Code, http.StatusMovedPermanently)
+	}
+	if location := rec.Header().Get("Location"); location != "https://example.com/path?q=1" {
+		t.Fatalf("location = %q", location)
+	}
+
+	stats := getStats(t, handler, link.Code)
+	if stats.Clicks != 1 {
+		t.Fatalf("clicks = %d, want 1", stats.Clicks)
+	}
+}
+
+func TestCreateInvalidURL(t *testing.T) {
+	handler := newTestHandler(t).Routes()
+
+	for _, target := range []string{"", "not-a-url", "ftp://example.com", "javascript:alert(1)"} {
+		body, _ := json.Marshal(createLinkRequest{URL: target})
+		req := httptest.NewRequest(http.MethodPost, "/api/links", bytes.NewReader(body))
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("url %q: status = %d, want 400", target, rec.Code)
+		}
+	}
+}
+
+func TestRedirectNotFound(t *testing.T) {
+	handler := newTestHandler(t).Routes()
+
+	req := httptest.NewRequest(http.MethodGet, "/missing", nil)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, want 404", rec.Code)
+	}
+}
+
+func TestStatsNotFound(t *testing.T) {
+	handler := newTestHandler(t).Routes()
+
+	req := httptest.NewRequest(http.MethodGet, "/api/links/missing", nil)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, want 404", rec.Code)
+	}
+}
+
+func TestRateLimit(t *testing.T) {
+	handler := newTestHandler(t).Routes()
+
+	for i := 0; i < 10; i++ {
+		createLink(t, handler, "https://example.com")
+	}
+
+	body, _ := json.Marshal(createLinkRequest{URL: "https://example.com"})
+	req := httptest.NewRequest(http.MethodPost, "/api/links", bytes.NewReader(body))
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("status = %d, want 429", rec.Code)
+	}
+}
+
+func TestConcurrentRedirects(t *testing.T) {
+	handler := newTestHandler(t).Routes()
+	link := createLink(t, handler, "https://example.com")
+
+	const redirects = 50
+	var wg sync.WaitGroup
+	wg.Add(redirects)
+
+	for i := 0; i < redirects; i++ {
+		go func() {
+			defer wg.Done()
+			req := httptest.NewRequest(http.MethodGet, "/"+link.Code, nil)
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+			if rec.Code != http.StatusMovedPermanently {
+				t.Errorf("status = %d, want 301", rec.Code)
+			}
+		}()
+	}
+	wg.Wait()
+
+	stats := getStats(t, handler, link.Code)
+	if stats.Clicks != redirects {
+		t.Fatalf("clicks = %d, want %d", stats.Clicks, redirects)
+	}
+}
+
+func getStats(t *testing.T, handler http.Handler, code string) linkResponse {
+	t.Helper()
+
+	req := httptest.NewRequest(http.MethodGet, "/api/links/"+code, nil)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("stats status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+
+	var response linkResponse
+	if err := json.NewDecoder(rec.Body).Decode(&response); err != nil {
+		t.Fatalf("decode stats: %v", err)
+	}
+	return response
+}
