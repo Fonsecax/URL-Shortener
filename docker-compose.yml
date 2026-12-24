@@ -1,0 +1,16 @@
+services:
+  shortener:
+    build: .
+    restart: unless-stopped
+    environment:
+      PORT: "8080"
+      BASE_URL: "${BASE_URL:-http://localhost:8080}"
+      TRUST_PROXY: "true"
+    volumes:
+      - shortener-data:/app/data
+    ports:
+      # Exposto apenas em localhost; o nginx (host) faz o proxy para 80/443.
+      - "127.0.0.1:8080:8080"
+
+volumes:
+  shortener-data:

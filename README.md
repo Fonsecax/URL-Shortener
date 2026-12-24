@@ -71,13 +71,15 @@ Os testes cobrem o repositório SQLite, criação/redirecionamento via `httptest
 ## Docker
 
 ```bash
+# Direto (sem compose)
 docker build -t url-shortener .
-docker run --rm -p 8080:8080 \
-  -v url-shortener-data:/app/data \
-  url-shortener
+docker run --rm -p 8080:8080 -v url-shortener-data:/app/data url-shortener
+
+# Ou, com docker compose (recomendado para produção):
+BASE_URL=https://seu.dominio docker compose up -d --build
 ```
 
-O banco fica no volume `url-shortener-data` (persistente). Para produção, rode atrás de um reverse proxy (nginx) e defina `TRUST_PROXY=true` para o rate limit enxergar o IP real do cliente.
+O banco fica no volume `shortener-data` (persistente). Em produção, rode atrás de um reverse proxy (nginx) e mantenha `TRUST_PROXY=true` para o rate limit enxergar o IP real do cliente. O `docker-compose.yml` expõe o app **apenas em `127.0.0.1:8080`**; um exemplo de config do nginx está em [`deploy/nginx.conf`](deploy/nginx.conf).
 
 ## Segurança
 
