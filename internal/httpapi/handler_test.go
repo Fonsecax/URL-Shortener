@@ -11,8 +11,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/fonsecax/url-shortener/internal/shortener"
-	"github.com/fonsecax/url-shortener/internal/store"
+	"github.com/Fonsecax/URL-Shortener/internal/shortener"
+	"github.com/Fonsecax/URL-Shortener/internal/store"
 )
 
 func newTestHandler(t *testing.T) *Handler {
@@ -27,7 +27,7 @@ func newTestHandler(t *testing.T) *Handler {
 	})
 
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	return New(shortener.New(st), "http://sho.rt", logger)
+	return New(shortener.New(st), "http://sho.rt", logger, false)
 }
 
 func createLink(t *testing.T, handler http.Handler, target string) linkResponse {
@@ -95,6 +95,99 @@ func TestCreateInvalidURL(t *testing.T) {
 			t.Fatalf("url %q: status = %d, want 400", target, rec.Code)
 		}
 	}
+}
+
+func TestCreateRejectsUserinfo(t *testing.T) {
+	handler := newTestHandler(t).Routes()
+
+	for _, target := range []string{
+		"http://user:pass@example.com",
+		"https://alice:secret@example.com/path",
+	} {
+		body, _ := json.Marshal(createLinkRequest{URL: target})
+		req := httptest.NewRequest(http.MethodPost, "/api/links", bytes.NewReader(body))
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("url %q: status = %d, want 400", target, rec.Code)
+		}
+	}
+}
+
+func TestRedirectSQLInjectionCode(t *testing.T) {
+	handler := newTestHandler(t).Routes()
+
+	// A malicious code must never reach the SQL text: it is passed as a bound
+	// parameter, so it can only result in a not-found, never a query change.
+	for _, code := range []string{
+		`'OR'1'='1`,
+		`1';DROP-TABLE-links;--`,
+		`x')UNION(SELECT(code,url,created_at,clicks)FROM(links));--`,
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/"+code, nil)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("code %q: status = %d, want 404", code, rec.Code)
+		}
+	}
+}
+
+func TestClientIP(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+
+	t.Run("trust proxy", func(t *testing.T) {
+		h := New(shortener.New(st), "http://sho.rt", logger, true)
+
+		tests := []struct {
+			name   string
+			xff    string
+			xri    string
+			remote string
+			want   string
+		}{
+			{"xff single", "203.0.113.7", "", "10.0.0.1:1234", "203.0.113.7"},
+			{"xff chain", "203.0.113.7, 10.0.0.5", "", "10.0.0.1:1234", "203.0.113.7"},
+			{"x-real-ip", "", "198.51.100.9", "10.0.0.1:1234", "198.51.100.9"},
+			{"fallback remote", "", "", "10.0.0.1:1234", "10.0.0.1"},
+		}
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+				req.RemoteAddr = tt.remote
+				if tt.xff != "" {
+					req.Header.Set("X-Forwarded-For", tt.xff)
+				}
+				if tt.xri != "" {
+					req.Header.Set("X-Real-IP", tt.xri)
+				}
+				if got := h.clientIP(req); got != tt.want {
+					t.Fatalf("clientIP = %q, want %q", got, tt.want)
+				}
+			})
+		}
+	})
+
+	t.Run("no trust ignores forwarded headers", func(t *testing.T) {
+		h := New(shortener.New(st), "http://sho.rt", logger, false)
+
+		req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+		req.RemoteAddr = "10.0.0.1:1234"
+		req.Header.Set("X-Forwarded-For", "203.0.113.7")
+		req.Header.Set("X-Real-IP", "198.51.100.9")
+
+		if got := h.clientIP(req); got != "10.0.0.1" {
+			t.Fatalf("clientIP = %q, want 10.0.0.1", got)
+		}
+	})
 }
 
 func TestRedirectNotFound(t *testing.T) {

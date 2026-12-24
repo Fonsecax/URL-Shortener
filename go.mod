@@ -1,4 +1,4 @@
-module github.com/fonsecax/url-shortener
+module github.com/Fonsecax/URL-Shortener
 
 go 1.27.5
 

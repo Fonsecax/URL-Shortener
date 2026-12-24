@@ -10,9 +10,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/fonsecax/url-shortener/internal/httpapi"
-	"github.com/fonsecax/url-shortener/internal/shortener"
-	"github.com/fonsecax/url-shortener/internal/store"
+	"github.com/Fonsecax/URL-Shortener/internal/httpapi"
+	"github.com/Fonsecax/URL-Shortener/internal/shortener"
+	"github.com/Fonsecax/URL-Shortener/internal/store"
 )
 
 func main() {
@@ -21,6 +21,7 @@ func main() {
 	dbPath := env("DB_PATH", "shortener.db")
 	port := env("PORT", "8080")
 	baseURL := env("BASE_URL", "http://localhost:"+port)
+	trustProxy := env("TRUST_PROXY", "false") == "true"
 
 	db, err := store.Open(dbPath)
 	if err != nil {
@@ -29,24 +30,34 @@ func main() {
 	}
 	defer db.Close()
 
-	handler := httpapi.New(shortener.New(db), baseURL, logger)
+	handler := httpapi.New(shortener.New(db), baseURL, logger, trustProxy)
 	server := &http.Server{
 		Addr:              ":" + port,
 		Handler:           handler.Routes(),
 		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      10 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    1 << 20, // 1 MiB
 	}
 
+	serveErr := make(chan error, 1)
 	go func() {
 		logger.Info("server started", "addr", server.Addr, "base_url", baseURL)
 		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			logger.Error("server failed", "err", err)
-			os.Exit(1)
+			serveErr <- err
 		}
 	}()
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	<-ctx.Done()
+
+	select {
+	case <-ctx.Done():
+	case err := <-serveErr:
+		logger.Error("server failed", "err", err)
+		os.Exit(1)
+	}
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()

@@ -50,6 +50,7 @@ Variáveis de ambiente:
 | `PORT` | `8080` | Porta HTTP |
 | `DB_PATH` | `shortener.db` | Caminho do arquivo SQLite |
 | `BASE_URL` | `http://localhost:<PORT>` | Base usada para montar o `short_url` |
+| `TRUST_PROXY` | `false` | Habilita leitura de `X-Forwarded-For`/`X-Real-IP`. Ligue **somente** quando o serviço estiver atrás de um reverse proxy de confiança (ex.: nginx). |
 
 ## Testes
 
@@ -71,9 +72,22 @@ Os testes cobrem o repositório SQLite, criação/redirecionamento via `httptest
 
 ```bash
 docker build -t url-shortener .
-docker run --rm -p 8080:8080 -v "$PWD/data:/app/data" \
-  -e DB_PATH=/app/data/shortener.db url-shortener
+docker run --rm -p 8080:8080 \
+  -v url-shortener-data:/app/data \
+  url-shortener
 ```
+
+O banco fica no volume `url-shortener-data` (persistente). Para produção, rode atrás de um reverse proxy (nginx) e defina `TRUST_PROXY=true` para o rate limit enxergar o IP real do cliente.
+
+## Segurança
+
+- **Sem SQL injection**: toda entrada de usuário (`url` e `code`) é passada como parâmetro *bound* (`?`) — nunca concatenada no SQL.
+- **Validação de URL**: aceita apenas `http`/`https` com host; rejeita `javascript:`, `ftp:`, URLs com credenciais embutidas (`user:pass@host`) e control chars.
+- **Rate limit**: 10 criações por minuto por IP (mapa com limpeza periódica, sem crescimento ilimitado).
+- **Corpo da requisição limitado** a 4 KiB e campos desconhecidos rejeitados.
+- **Timeouts de servidor** (`ReadHeaderTimeout`, `ReadTimeout`, `WriteTimeout`, `IdleTimeout`, `MaxHeaderBytes`) contra slowloris e conexões lentas.
+- **Container não-root** (`uid 10001`).
+- **CI** roda `go vet`, `govulncheck` (scan de vulnerabilidades) e `go test -race`.
 
 ## Estrutura
 

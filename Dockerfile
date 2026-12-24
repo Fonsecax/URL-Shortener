@@ -1,4 +1,4 @@
-FROM golang:1.27-alpine AS build
+FROM golang:1.27.5-alpine AS build
 
 WORKDIR /src
 
@@ -12,7 +12,9 @@ RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/server 
 FROM alpine:3.20
 
 RUN apk add --no-cache ca-certificates \
-    && adduser -D -H -u 10001 app
+    && adduser -D -H -u 10001 app \
+    && mkdir -p /app/data \
+    && chown app:app /app/data
 
 USER app
 WORKDIR /app
@@ -20,7 +22,9 @@ WORKDIR /app
 COPY --from=build /out/server /app/server
 
 ENV PORT=8080 \
-    DB_PATH=/app/shortener.db
+    DB_PATH=/app/data/shortener.db
+
+VOLUME /app/data
 
 EXPOSE 8080
 

@@ -10,23 +10,25 @@ import (
 	"sync"
 	"time"
 
-	"github.com/fonsecax/url-shortener/internal/shortener"
-	"github.com/fonsecax/url-shortener/internal/store"
+	"github.com/Fonsecax/URL-Shortener/internal/shortener"
+	"github.com/Fonsecax/URL-Shortener/internal/store"
 )
 
 type Handler struct {
-	service *shortener.Service
-	baseURL string
-	logger  *slog.Logger
-	limiter *rateLimiter
+	service    *shortener.Service
+	baseURL    string
+	logger     *slog.Logger
+	limiter    *rateLimiter
+	trustProxy bool
 }
 
-func New(service *shortener.Service, baseURL string, logger *slog.Logger) *Handler {
+func New(service *shortener.Service, baseURL string, logger *slog.Logger, trustProxy bool) *Handler {
 	return &Handler{
-		service: service,
-		baseURL: strings.TrimRight(baseURL, "/"),
-		logger:  logger,
-		limiter: newRateLimiter(10, time.Minute),
+		service:    service,
+		baseURL:    strings.TrimRight(baseURL, "/"),
+		logger:     logger,
+		limiter:    newRateLimiter(10, time.Minute),
+		trustProxy: trustProxy,
 	}
 }
 
@@ -56,7 +58,7 @@ func (h *Handler) health(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (h *Handler) createLink(w http.ResponseWriter, r *http.Request) {
-	if !h.limiter.allow(clientIP(r)) {
+	if !h.limiter.allow(h.clientIP(r)) {
 		writeError(w, http.StatusTooManyRequests, "rate limit exceeded")
 		return
 	}
@@ -135,7 +137,22 @@ func writeError(w http.ResponseWriter, status int, message string) {
 	writeJSON(w, status, map[string]string{"error": message})
 }
 
-func clientIP(r *http.Request) string {
+func (h *Handler) clientIP(r *http.Request) string {
+	// Only honor forwarded headers when explicitly running behind a trusted
+	// reverse proxy; otherwise the header can be spoofed by any client.
+	if h.trustProxy {
+		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+			// Leftmost address is the original client.
+			if i := strings.IndexByte(xff, ','); i != -1 {
+				return strings.TrimSpace(xff[:i])
+			}
+			return strings.TrimSpace(xff)
+		}
+		if xri := r.Header.Get("X-Real-IP"); xri != "" {
+			return strings.TrimSpace(xri)
+		}
+	}
+
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		return r.RemoteAddr
@@ -144,10 +161,11 @@ func clientIP(r *http.Request) string {
 }
 
 type rateLimiter struct {
-	mu      sync.Mutex
-	limit   int
-	window  time.Duration
-	entries map[string]rateEntry
+	mu        sync.Mutex
+	limit     int
+	window    time.Duration
+	entries   map[string]rateEntry
+	lastPurge time.Time
 }
 
 type rateEntry struct {
@@ -168,6 +186,8 @@ func (l *rateLimiter) allow(key string) bool {
 	defer l.mu.Unlock()
 
 	now := time.Now()
+	l.purge(now)
+
 	entry, found := l.entries[key]
 	if !found || now.After(entry.reset) {
 		l.entries[key] = rateEntry{count: 1, reset: now.Add(l.window)}
@@ -180,4 +200,18 @@ func (l *rateLimiter) allow(key string) bool {
 	entry.count++
 	l.entries[key] = entry
 	return true
+}
+
+// purge drops expired entries so the map stays bounded instead of growing
+// forever as distinct client IPs come and go. Runs at most once per window.
+func (l *rateLimiter) purge(now time.Time) {
+	if now.Sub(l.lastPurge) < l.window {
+		return
+	}
+	l.lastPurge = now
+	for key, entry := range l.entries {
+		if now.After(entry.reset) {
+			delete(l.entries, key)
+		}
+	}
 }

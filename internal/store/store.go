@@ -4,10 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"strings"
 	"time"
 
-	_ "modernc.org/sqlite"
+	sqlite "modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 var (
@@ -81,10 +81,21 @@ func (s *Store) Create(ctx context.Context, code, targetURL string) error {
 		`INSERT INTO links (code, url, created_at) VALUES (?, ?, ?)`,
 		code, targetURL, time.Now().UTC().Format(time.RFC3339Nano),
 	)
-	if err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed") {
+	if isConstraintViolation(err) {
 		return ErrDuplicate
 	}
 	return err
+}
+
+// isConstraintViolation reports whether err is a SQLite constraint violation
+// (the only constraint on the links table is its primary key, so this is a
+// duplicate code). Uses the typed error code instead of matching the message.
+func isConstraintViolation(err error) bool {
+	var se *sqlite.Error
+	if errors.As(err, &se) {
+		return se.Code()&0xff == sqlite3.SQLITE_CONSTRAINT
+	}
+	return false
 }
 
 func (s *Store) Get(ctx context.Context, code string) (Link, error) {

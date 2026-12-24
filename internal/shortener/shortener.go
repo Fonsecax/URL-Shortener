@@ -9,7 +9,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/fonsecax/url-shortener/internal/store"
+	"github.com/Fonsecax/URL-Shortener/internal/store"
 )
 
 const (
@@ -86,6 +86,11 @@ func NormalizeURL(raw string) (string, error) {
 		return "", ErrInvalidURL
 	}
 	if parsed.Host == "" {
+		return "", ErrInvalidURL
+	}
+	// Reject embedded userinfo (e.g. http://user:pass@host) so credentials are
+	// never stored or forwarded on redirect.
+	if parsed.User != nil {
 		return "", ErrInvalidURL
 	}
 
