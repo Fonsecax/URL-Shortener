@@ -100,6 +100,7 @@
   /* Form */
   form {
     display: flex;
+    flex-direction: column;
     gap: 10px;
     background: var(--surface);
     border: 1px solid var(--border);
@@ -112,7 +113,11 @@
     border-color: rgba(109,139,255,.6);
     box-shadow: 0 0 0 4px rgba(109,139,255,.12);
   }
-  input {
+  .main-row {
+    display: flex;
+    gap: 10px;
+  }
+  input#url-input {
     flex: 1;
     min-width: 0;
     background: transparent;
@@ -122,7 +127,7 @@
     font-size: 16px;
     padding: 12px 14px;
   }
-  input::placeholder { color: #6b768c; }
+  input#url-input::placeholder { color: #6b768c; }
 
   button.primary {
     border: none;
@@ -139,6 +144,41 @@
   button.primary:hover { filter: brightness(1.08); }
   button.primary:active { transform: scale(.97); }
   button.primary:disabled { opacity: .6; cursor: default; }
+
+  /* Linha de opções */
+  .options-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 2px 4px 2px;
+  }
+  .opt-text, .opt-select {
+    background: rgba(255,255,255,0.04);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    color: var(--text);
+    font-size: 13px;
+    padding: 9px 11px;
+    outline: none;
+    transition: border-color .2s;
+  }
+  .opt-text:focus, .opt-select:focus { border-color: rgba(109,139,255,.6); }
+  .opt-text { flex: 1; min-width: 130px; }
+  .opt-text::placeholder { color: #6b768c; }
+  .opt-select { cursor: pointer; }
+  .opt-select option { background: #0f1628; color: var(--text); }
+  .opt-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 13px;
+    color: var(--muted);
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+  }
+  .opt-check input { accent-color: #6d8bff; width: 15px; height: 15px; cursor: pointer; }
 
   .hint {
     color: #6b768c;
@@ -163,6 +203,9 @@
     border-radius: 16px;
     padding: 18px;
     text-align: left;
+    display: flex;
+    align-items: center;
+    gap: 16px;
     opacity: 0;
     transform: translateY(8px);
     pointer-events: none;
@@ -170,6 +213,7 @@
     backdrop-filter: blur(12px);
   }
   .result.show { opacity: 1; transform: none; pointer-events: auto; }
+  .result-body { flex: 1; min-width: 0; }
   .result .label {
     font-size: 12px;
     text-transform: uppercase;
@@ -218,6 +262,22 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  .result .meta {
+    margin-top: 8px;
+    font-size: 12px;
+    color: #8b95aa;
+    min-height: 1em;
+  }
+  .qr {
+    width: 96px;
+    height: 96px;
+    border-radius: 12px;
+    background: #fff;
+    padding: 6px;
+    flex-shrink: 0;
+    display: none;
+  }
+  .qr.show { display: block; }
 
   /* Footer */
   footer {
@@ -239,7 +299,7 @@
   }
 
   @media (max-width: 520px) {
-    form { flex-direction: column; }
+    .main-row { flex-direction: column; }
     button.primary { width: 100%; }
   }
 </style>
@@ -252,26 +312,49 @@
     <p class="sub">Cole a URL longa abaixo e receba um link curtinho em segundos.</p>
 
     <form id="shorten-form" autocomplete="off">
-      <input
-        id="url-input"
-        type="url"
-        inputmode="url"
-        placeholder="https://exemplo.com/um-link-bem-longo"
-        aria-label="URL para encurtar"
-        required
-      />
-      <button class="primary" id="submit-btn" type="submit">Encurtar →</button>
+      <div class="main-row">
+        <input
+          id="url-input"
+          type="url"
+          inputmode="url"
+          placeholder="https://exemplo.com/um-link-bem-longo"
+          aria-label="URL para encurtar"
+          required
+        />
+        <button class="primary" id="submit-btn" type="submit">Encurtar →</button>
+      </div>
+      <div class="options-row">
+        <input
+          id="alias-input"
+          class="opt-text"
+          type="text"
+          placeholder="alias (opcional)"
+          aria-label="Alias personalizado"
+          maxlength="32"
+        />
+        <select id="expires-select" class="opt-select" aria-label="Expiração">
+          <option value="">Sem expiração</option>
+          <option value="1h">Expira em 1 hora</option>
+          <option value="24h">Expira em 24 horas</option>
+          <option value="7d">Expira em 7 dias</option>
+        </select>
+        <label class="opt-check"><input type="checkbox" id="one-time" /> uso único</label>
+      </div>
     </form>
     <p class="hint">Apenas links <strong>http</strong> e <strong>https</strong>. Sem cadastro.</p>
     <p class="error" id="error"></p>
 
     <div class="result" id="result" aria-live="polite">
-      <div class="label">Seu link curto</div>
-      <div class="row">
-        <a id="short-link" href="#" target="_blank" rel="noopener noreferrer"></a>
-        <button class="copy" id="copy-btn" type="button">Copiar</button>
+      <div class="result-body">
+        <div class="label">Seu link curto</div>
+        <div class="row">
+          <a id="short-link" href="#" target="_blank" rel="noopener noreferrer"></a>
+          <button class="copy" id="copy-btn" type="button">Copiar</button>
+        </div>
+        <div class="orig" id="orig-url"></div>
+        <div class="meta" id="meta"></div>
       </div>
-      <div class="orig" id="orig-url"></div>
+      <img id="qr-img" class="qr" alt="QR code do link curto" />
     </div>
   </main>
 
@@ -282,11 +365,16 @@
 <script>
   const form = document.getElementById('shorten-form');
   const input = document.getElementById('url-input');
+  const aliasInput = document.getElementById('alias-input');
+  const expiresSelect = document.getElementById('expires-select');
+  const oneTimeInput = document.getElementById('one-time');
   const submitBtn = document.getElementById('submit-btn');
   const errorEl = document.getElementById('error');
   const resultEl = document.getElementById('result');
   const shortLinkEl = document.getElementById('short-link');
   const origUrlEl = document.getElementById('orig-url');
+  const metaEl = document.getElementById('meta');
+  const qrImg = document.getElementById('qr-img');
   const copyBtn = document.getElementById('copy-btn');
 
   function showError(msg) {
@@ -307,11 +395,11 @@
     }
   }
 
-  async function shorten(url) {
+  async function shorten(payload) {
     const res = await fetch('/api/links', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url }),
+      body: JSON.stringify(payload),
     });
     const data = await res.json().catch(() => null);
     if (!res.ok) {
@@ -324,6 +412,21 @@
     shortLinkEl.textContent = data.short_url;
     shortLinkEl.href = data.short_url;
     origUrlEl.textContent = data.url;
+
+    const parts = [];
+    if (data.expires_at) {
+      parts.push('Expira em ' + new Date(data.expires_at).toLocaleString('pt-BR'));
+    }
+    if (data.max_clicks === 1) {
+      parts.push('Uso único');
+    } else if (data.max_clicks) {
+      parts.push('Limite de ' + data.max_clicks + ' cliques');
+    }
+    metaEl.textContent = parts.join(' · ');
+
+    qrImg.src = data.qr_url || ('/qr/' + data.code);
+    qrImg.classList.add('show');
+
     resultEl.classList.add('show');
     copyBtn.textContent = 'Copiar';
     copyBtn.classList.remove('done');
@@ -342,13 +445,24 @@
       return;
     }
 
+    const payload = { url: parsed.href };
+
+    const alias = aliasInput.value.trim();
+    if (alias) payload.alias = alias;
+
+    const expires = expiresSelect.value;
+    if (expires) payload.expires_in = expires;
+
+    if (oneTimeInput.checked) payload.one_time = true;
+
     submitBtn.disabled = true;
     submitBtn.textContent = 'Encurtando…';
     try {
-      const data = await shorten(parsed.href);
+      const data = await shorten(payload);
       renderResult(data);
     } catch (err) {
       resultEl.classList.remove('show');
+      qrImg.classList.remove('show');
       showError(err && err.message ? err.message : 'Não foi possível encurtar agora. Tente novamente.');
     } finally {
       submitBtn.disabled = false;

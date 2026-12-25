@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -11,12 +12,13 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/Fonsecax/URL-Shortener/internal/shortener"
 	"github.com/Fonsecax/URL-Shortener/internal/store"
 )
 
-func newTestHandler(t *testing.T) *Handler {
+func newTestSetup(t *testing.T) (*Handler, *store.Store) {
 	t.Helper()
 
 	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
@@ -28,7 +30,27 @@ func newTestHandler(t *testing.T) *Handler {
 	})
 
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	return New(shortener.New(st), "http://sho.rt", logger, false)
+	return New(shortener.New(st), "http://sho.rt", logger, false), st
+}
+
+func newTestHandler(t *testing.T) *Handler {
+	t.Helper()
+	h, _ := newTestSetup(t)
+	return h
+}
+
+// postLink sends a create request with an arbitrary JSON body.
+func postLink(t *testing.T, handler http.Handler, body any) *httptest.ResponseRecorder {
+	t.Helper()
+
+	raw, err := json.Marshal(body)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/links", bytes.NewReader(raw))
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	return rec
 }
 
 func createLink(t *testing.T, handler http.Handler, target string) linkResponse {
@@ -206,6 +228,157 @@ func TestLandingPage(t *testing.T) {
 	}
 	if !strings.Contains(rec.Body.String(), "Encurtar") {
 		t.Fatal("landing page body is missing expected content")
+	}
+}
+
+func TestCreateAlias(t *testing.T) {
+	handler := newTestHandler(t).Routes()
+
+	rec := postLink(t, handler, map[string]any{"url": "https://example.com/portfolio", "alias": "meu-link"})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+
+	var resp linkResponse
+	if err := json.NewDecoder(rec.Body).Decode(&resp); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if resp.Code != "meu-link" {
+		t.Fatalf("code = %q, want meu-link", resp.Code)
+	}
+	if resp.ShortURL != "http://sho.rt/meu-link" {
+		t.Fatalf("short_url = %q", resp.ShortURL)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/meu-link", nil)
+	rrec := httptest.NewRecorder()
+	handler.ServeHTTP(rrec, req)
+	if rrec.Code != http.StatusMovedPermanently {
+		t.Fatalf("redirect status = %d, want 301", rrec.Code)
+	}
+}
+
+func TestCreateAliasConflict(t *testing.T) {
+	handler := newTestHandler(t).Routes()
+
+	if rec := postLink(t, handler, map[string]any{"url": "https://a.com", "alias": "repetido"}); rec.Code != http.StatusCreated {
+		t.Fatalf("first create status = %d", rec.Code)
+	}
+	rec := postLink(t, handler, map[string]any{"url": "https://b.com", "alias": "repetido"})
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("second create status = %d, want 409", rec.Code)
+	}
+}
+
+func TestCreateInvalidAlias(t *testing.T) {
+	handler := newTestHandler(t).Routes()
+
+	for _, alias := range []string{"ab", "api", "healthz", "qr", "com espaco", "a/b", "alias-muito-muito-muito-muito-longo"} {
+		rec := postLink(t, handler, map[string]any{"url": "https://example.com", "alias": alias})
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("alias %q: status = %d, want 400", alias, rec.Code)
+		}
+	}
+}
+
+func TestOneTimeLink(t *testing.T) {
+	handler := newTestHandler(t).Routes()
+
+	rec := postLink(t, handler, map[string]any{"url": "https://example.com/once", "one_time": true})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	var resp linkResponse
+	if err := json.NewDecoder(rec.Body).Decode(&resp); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if resp.MaxClicks == nil || *resp.MaxClicks != 1 {
+		t.Fatalf("max_clicks = %v, want 1", resp.MaxClicks)
+	}
+
+	first := httptest.NewRecorder()
+	handler.ServeHTTP(first, httptest.NewRequest(http.MethodGet, "/"+resp.Code, nil))
+	if first.Code != http.StatusMovedPermanently {
+		t.Fatalf("first redirect status = %d, want 301", first.Code)
+	}
+
+	second := httptest.NewRecorder()
+	handler.ServeHTTP(second, httptest.NewRequest(http.MethodGet, "/"+resp.Code, nil))
+	if second.Code != http.StatusGone {
+		t.Fatalf("second redirect status = %d, want 410", second.Code)
+	}
+}
+
+func TestCreateWithExpiration(t *testing.T) {
+	handler := newTestHandler(t).Routes()
+
+	rec := postLink(t, handler, map[string]any{"url": "https://example.com/exp", "expires_in": "7d"})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	var resp linkResponse
+	if err := json.NewDecoder(rec.Body).Decode(&resp); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if resp.ExpiresAt == nil {
+		t.Fatal("expires_at was not set")
+	}
+	if time.Until(*resp.ExpiresAt) < 6*24*time.Hour {
+		t.Fatalf("expires_at too soon: %v", resp.ExpiresAt)
+	}
+}
+
+func TestCreateInvalidExpiration(t *testing.T) {
+	handler := newTestHandler(t).Routes()
+
+	past := time.Now().UTC().Add(-time.Hour).Format(time.RFC3339)
+	if rec := postLink(t, handler, map[string]any{"url": "https://example.com", "expires_at": past}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("past expires_at: status = %d, want 400", rec.Code)
+	}
+	if rec := postLink(t, handler, map[string]any{"url": "https://example.com", "expires_in": "nonsense"}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("bad expires_in: status = %d, want 400", rec.Code)
+	}
+}
+
+func TestExpiredRedirect(t *testing.T) {
+	handler, st := newTestSetup(t)
+
+	past := time.Now().UTC().Add(-time.Hour)
+	if err := st.Create(context.Background(), store.CreateParams{
+		Code: "expired1", URL: "https://example.com", ExpiresAt: &past,
+	}); err != nil {
+		t.Fatalf("create: %v", err)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/expired1", nil)
+	rec := httptest.NewRecorder()
+	handler.Routes().ServeHTTP(rec, req)
+	if rec.Code != http.StatusGone {
+		t.Fatalf("status = %d, want 410", rec.Code)
+	}
+}
+
+func TestQRCode(t *testing.T) {
+	handler := newTestHandler(t).Routes()
+	link := createLink(t, handler, "https://example.com/qr")
+
+	req := httptest.NewRequest(http.MethodGet, "/qr/"+link.Code, nil)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	if ct := rec.Header().Get("Content-Type"); ct != "image/png" {
+		t.Fatalf("content-type = %q, want image/png", ct)
+	}
+	if !bytes.HasPrefix(rec.Body.Bytes(), []byte{0x89, 'P', 'N', 'G'}) {
+		t.Fatal("body is not a PNG")
+	}
+
+	missing := httptest.NewRecorder()
+	handler.ServeHTTP(missing, httptest.NewRequest(http.MethodGet, "/qr/naoexiste", nil))
+	if missing.Code != http.StatusNotFound {
+		t.Fatalf("missing qr status = %d, want 404", missing.Code)
 	}
 }
 

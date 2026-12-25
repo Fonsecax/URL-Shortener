@@ -4,22 +4,23 @@
 ![Go](https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
-Encurtador de URLs em Go com persistência em SQLite, códigos em Base62, redirecionamento **301** e contagem de cliques.
+Encurtador de URLs em Go com persistência em SQLite, códigos em Base62, **aliases personalizados**, **expiração (TTL)**, **links de uso único**, **QR code**, redirecionamento **301** e contagem de cliques.
 
 ## Endpoints
 
 | Método | Rota | Descrição |
 |---|---|---|
 | `GET` | `/` | Landing page (formulário para encurtar) |
-| `POST` | `/api/links` | Cria um link curto a partir de `{"url": "https://..."}` |
+| `POST` | `/api/links` | Cria um link curto (ver opções abaixo) |
 | `GET` | `/{code}` | Redireciona (301) para a URL original e incrementa o contador |
 | `GET` | `/api/links/{code}` | Retorna estatísticas do link |
+| `GET` | `/qr/{code}` | Retorna o QR code (PNG) do link curto |
 | `GET` | `/healthz` | Health check |
 
 Criar um link:
 
 ```bash
-curl -X POST http://localhost:8080/api/links \
+curl -X POST https://shorturl.fonsecax.dev/api/links \
   -H "Content-Type: application/json" \
   -d '{"url": "https://example.com/artigo"}'
 ```
@@ -30,11 +31,37 @@ Resposta:
 {
   "code": "aB3xY9z",
   "url": "https://example.com/artigo",
-  "short_url": "http://localhost:8080/aB3xY9z",
+  "short_url": "https://shorturl.fonsecax.dev/aB3xY9z",
+  "qr_url": "https://shorturl.fonsecax.dev/qr/aB3xY9z",
   "clicks": 0,
   "created_at": "2026-12-19T20:00:00Z"
 }
 ```
+
+### Opções no `POST /api/links`
+
+| Campo | Tipo | Descrição |
+|---|---|---|
+| `url` | string | URL destino (obrigatório, `http`/`https`) |
+| `alias` | string | Código personalizado (3–32 chars: letras, números, `-`, `_`). Conflito retorna `409`. |
+| `expires_in` | string | Expira em uma duração: `1h`, `24h`, `7d`… |
+| `expires_at` | string | Expira em um instante RFC3339 (ex.: `2026-12-31T23:59:59Z`) |
+| `one_time` | bool | Link de uso único (expira após o 1º clique) |
+| `max_clicks` | int | Limite de cliques (substituído por `one_time` se ambos forem enviados) |
+
+Exemplos:
+
+```bash
+# Alias personalizado
+curl -X POST https://shorturl.fonsecax.dev/api/links -H "Content-Type: application/json" \
+  -d '{"url":"https://example.com","alias":"meu-link"}'
+
+# Expira em 24h + uso único
+curl -X POST https://shorturl.fonsecax.dev/api/links -H "Content-Type: application/json" \
+  -d '{"url":"https://example.com","expires_in":"24h","one_time":true}'
+```
+
+Links expirados ou com limite de cliques atingido respondem **`410 Gone`**.
 
 ## Como rodar
 
