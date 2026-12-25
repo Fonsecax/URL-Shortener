@@ -382,6 +382,32 @@ func TestQRCode(t *testing.T) {
 	}
 }
 
+func TestQRGenerator(t *testing.T) {
+	handler := newTestHandler(t).Routes()
+
+	body, _ := json.Marshal(map[string]string{"text": "https://example.com/qr-gen"})
+	req := httptest.NewRequest(http.MethodPost, "/api/qr", bytes.NewReader(body))
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if ct := rec.Header().Get("Content-Type"); ct != "image/png" {
+		t.Fatalf("content-type = %q, want image/png", ct)
+	}
+	if !bytes.HasPrefix(rec.Body.Bytes(), []byte{0x89, 'P', 'N', 'G'}) {
+		t.Fatal("body is not a PNG")
+	}
+
+	empty, _ := json.Marshal(map[string]string{"text": "   "})
+	req2 := httptest.NewRequest(http.MethodPost, "/api/qr", bytes.NewReader(empty))
+	rec2 := httptest.NewRecorder()
+	handler.ServeHTTP(rec2, req2)
+	if rec2.Code != http.StatusBadRequest {
+		t.Fatalf("empty text status = %d, want 400", rec2.Code)
+	}
+}
+
 func TestRedirectNotFound(t *testing.T) {
 	handler := newTestHandler(t).Routes()
 

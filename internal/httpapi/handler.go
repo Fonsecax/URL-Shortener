@@ -27,6 +27,7 @@ type Handler struct {
 	baseURL    string
 	logger     *slog.Logger
 	limiter    *rateLimiter
+	qrLimiter  *rateLimiter
 	trustProxy bool
 }
 
@@ -36,6 +37,7 @@ func New(service *shortener.Service, baseURL string, logger *slog.Logger, trustP
 		baseURL:    strings.TrimRight(baseURL, "/"),
 		logger:     logger,
 		limiter:    newRateLimiter(10, time.Minute),
+		qrLimiter:  newRateLimiter(30, time.Minute),
 		trustProxy: trustProxy,
 	}
 }
@@ -47,6 +49,7 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("POST /api/links", h.createLink)
 	mux.HandleFunc("GET /api/links/{code}", h.linkStats)
 	mux.HandleFunc("GET /qr/{code}", h.qr)
+	mux.HandleFunc("POST /api/qr", h.qrText)
 	mux.HandleFunc("GET /{code}", h.redirect)
 	return mux
 }
@@ -64,6 +67,10 @@ type createLinkRequest struct {
 	ExpiresAt string `json:"expires_at"`
 	OneTime   bool   `json:"one_time"`
 	MaxClicks *int64 `json:"max_clicks"`
+}
+
+type qrRequest struct {
+	Text string `json:"text"`
 }
 
 type linkResponse struct {
@@ -207,6 +214,40 @@ func (h *Handler) qr(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "image/png")
 	w.Header().Set("Cache-Control", "public, max-age=86400")
+	_, _ = w.Write(png)
+}
+
+// qrText generates a QR code (PNG) for arbitrary text, used by the landing
+// page's standalone QR generator.
+func (h *Handler) qrText(w http.ResponseWriter, r *http.Request) {
+	if !h.qrLimiter.allow(h.clientIP(r)) {
+		writeError(w, http.StatusTooManyRequests, "rate limit exceeded")
+		return
+	}
+
+	var req qrRequest
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2<<10))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
+
+	text := strings.TrimSpace(req.Text)
+	if text == "" || len(text) > 1024 {
+		writeError(w, http.StatusBadRequest, "text deve ter entre 1 e 1024 caracteres")
+		return
+	}
+
+	png, err := qrcode.Encode(text, qrcode.Medium, 256)
+	if err != nil {
+		h.logger.Error("qr encode failed", "err", err)
+		writeError(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(png)
 }
 

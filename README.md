@@ -15,6 +15,7 @@ Encurtador de URLs em Go com persistência em SQLite, códigos em Base62, **alia
 | `GET` | `/{code}` | Redireciona (301) para a URL original e incrementa o contador |
 | `GET` | `/api/links/{code}` | Retorna estatísticas do link |
 | `GET` | `/qr/{code}` | Retorna o QR code (PNG) do link curto |
+| `POST` | `/api/qr` | Gera QR code (PNG) para texto livre: `{"text": "..."}` (até 1024 chars) |
 | `GET` | `/healthz` | Health check |
 
 Criar um link:

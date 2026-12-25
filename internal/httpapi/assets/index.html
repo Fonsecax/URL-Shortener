@@ -29,7 +29,7 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    padding: 24px;
+    padding: 32px 24px;
     position: relative;
     overflow-x: hidden;
     -webkit-font-smoothing: antialiased;
@@ -97,10 +97,9 @@
     margin-bottom: 30px;
   }
 
-  /* Form */
-  form {
+  /* Form principal (limpo) */
+  #shorten-form {
     display: flex;
-    flex-direction: column;
     gap: 10px;
     background: var(--surface);
     border: 1px solid var(--border);
@@ -109,14 +108,11 @@
     backdrop-filter: blur(12px);
     transition: border-color .2s, box-shadow .2s;
   }
-  form:focus-within {
+  #shorten-form:focus-within {
     border-color: rgba(109,139,255,.6);
     box-shadow: 0 0 0 4px rgba(109,139,255,.12);
   }
-  .main-row {
-    display: flex;
-    gap: 10px;
-  }
+  .main-row { display: flex; gap: 10px; flex: 1; }
   input#url-input {
     flex: 1;
     min-width: 0;
@@ -144,41 +140,6 @@
   button.primary:hover { filter: brightness(1.08); }
   button.primary:active { transform: scale(.97); }
   button.primary:disabled { opacity: .6; cursor: default; }
-
-  /* Linha de opções */
-  .options-row {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
-    padding: 2px 4px 2px;
-  }
-  .opt-text, .opt-select {
-    background: rgba(255,255,255,0.04);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    color: var(--text);
-    font-size: 13px;
-    padding: 9px 11px;
-    outline: none;
-    transition: border-color .2s;
-  }
-  .opt-text:focus, .opt-select:focus { border-color: rgba(109,139,255,.6); }
-  .opt-text { flex: 1; min-width: 130px; }
-  .opt-text::placeholder { color: #6b768c; }
-  .opt-select { cursor: pointer; }
-  .opt-select option { background: #0f1628; color: var(--text); }
-  .opt-check {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    font-size: 13px;
-    color: var(--muted);
-    cursor: pointer;
-    user-select: none;
-    white-space: nowrap;
-  }
-  .opt-check input { accent-color: #6d8bff; width: 15px; height: 15px; cursor: pointer; }
 
   .hint {
     color: #6b768c;
@@ -221,11 +182,7 @@
     color: var(--muted);
     margin-bottom: 8px;
   }
-  .result .row {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
+  .result .row { display: flex; align-items: center; gap: 10px; }
   .result a {
     flex: 1;
     min-width: 0;
@@ -279,13 +236,151 @@
   }
   .qr.show { display: block; }
 
+  /* Botão "Opções avançadas" */
+  .advanced-toggle {
+    margin-top: 16px;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 600;
+    padding: 8px 15px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background .2s, color .2s, border-color .2s;
+  }
+  .advanced-toggle:hover { background: var(--surface); color: var(--text); }
+  .advanced-toggle svg { transition: transform .2s; }
+  .advanced-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+
+  /* Painel de opções avançadas (componente separado) */
+  .advanced-panel {
+    display: none;
+    margin-top: 12px;
+    text-align: left;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 16px;
+    backdrop-filter: blur(12px);
+  }
+  .advanced-panel.open {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    animation: rise .25s ease both;
+  }
+  .advanced-panel .opt-field { display: flex; flex-direction: column; }
+  .advanced-panel label.caption {
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+  .opt-text, .opt-select {
+    background: rgba(255,255,255,0.04);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    color: var(--text);
+    font-size: 13px;
+    padding: 10px 11px;
+    outline: none;
+    transition: border-color .2s;
+    width: 100%;
+  }
+  .opt-text:focus, .opt-select:focus { border-color: rgba(109,139,255,.6); }
+  .opt-text::placeholder { color: #6b768c; }
+  .opt-select { cursor: pointer; }
+  .opt-select option { background: #0f1628; color: var(--text); }
+  .opt-check {
+    grid-column: 1 / -1;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--muted);
+    cursor: pointer;
+    user-select: none;
+  }
+  .opt-check input { accent-color: #6d8bff; width: 15px; height: 15px; cursor: pointer; }
+
+  /* Gerador de QR Code (componente separado) */
+  .qr-tool {
+    margin-top: 22px;
+    text-align: left;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 18px;
+    backdrop-filter: blur(12px);
+  }
+  .qr-tool h2 { font-size: 16px; font-weight: 700; margin-bottom: 4px; }
+  .qr-tool .desc { font-size: 13px; color: var(--muted); margin-bottom: 12px; }
+  .qr-form {
+    display: flex;
+    gap: 10px;
+    background: rgba(255,255,255,0.04);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 8px;
+    transition: border-color .2s, box-shadow .2s;
+  }
+  .qr-form:focus-within {
+    border-color: rgba(109,139,255,.6);
+    box-shadow: 0 0 0 4px rgba(109,139,255,.12);
+  }
+  .qr-form input {
+    flex: 1;
+    min-width: 0;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--text);
+    font-size: 14px;
+    padding: 9px 10px;
+  }
+  .qr-form input::placeholder { color: #6b768c; }
+  .qr-form button.primary { padding: 10px 16px; font-size: 14px; border-radius: 9px; }
+
+  .qr-result {
+    display: none;
+    margin-top: 14px;
+    align-items: center;
+    gap: 14px;
+  }
+  .qr-result.show { display: flex; }
+  .qr-result img {
+    width: 120px;
+    height: 120px;
+    background: #fff;
+    padding: 8px;
+    border-radius: 12px;
+  }
+  .qr-result a.download {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text);
+    text-decoration: none;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 9px 14px;
+    border-radius: 10px;
+    transition: background .2s;
+  }
+  .qr-result a.download:hover { background: rgba(255,255,255,.14); }
+
   /* Footer */
   footer {
     position: relative;
     z-index: 1;
-    margin-top: 34px;
+    margin-top: 30px;
     font-size: 13px;
     color: #5c677d;
+    text-align: center;
   }
   footer a { color: var(--muted); text-decoration: none; }
   footer a:hover { color: var(--text); }
@@ -301,6 +396,8 @@
   @media (max-width: 520px) {
     .main-row { flex-direction: column; }
     button.primary { width: 100%; }
+    .advanced-panel.open { grid-template-columns: 1fr; }
+    .qr-form { flex-direction: column; }
   }
 </style>
 </head>
@@ -311,6 +408,7 @@
     <h1>Encurte seus links.<br><span class="grad">Simples e direto.</span></h1>
     <p class="sub">Cole a URL longa abaixo e receba um link curtinho em segundos.</p>
 
+    <!-- Componente principal: formulário limpo -->
     <form id="shorten-form" autocomplete="off">
       <div class="main-row">
         <input
@@ -323,27 +421,11 @@
         />
         <button class="primary" id="submit-btn" type="submit">Encurtar →</button>
       </div>
-      <div class="options-row">
-        <input
-          id="alias-input"
-          class="opt-text"
-          type="text"
-          placeholder="alias (opcional)"
-          aria-label="Alias personalizado"
-          maxlength="32"
-        />
-        <select id="expires-select" class="opt-select" aria-label="Expiração">
-          <option value="">Sem expiração</option>
-          <option value="1h">Expira em 1 hora</option>
-          <option value="24h">Expira em 24 horas</option>
-          <option value="7d">Expira em 7 dias</option>
-        </select>
-        <label class="opt-check"><input type="checkbox" id="one-time" /> uso único</label>
-      </div>
     </form>
     <p class="hint">Apenas links <strong>http</strong> e <strong>https</strong>. Sem cadastro.</p>
     <p class="error" id="error"></p>
 
+    <!-- Resultado -->
     <div class="result" id="result" aria-live="polite">
       <div class="result-body">
         <div class="label">Seu link curto</div>
@@ -356,6 +438,49 @@
       </div>
       <img id="qr-img" class="qr" alt="QR code do link curto" />
     </div>
+
+    <!-- Componente separado: opções avançadas (recolhível) -->
+    <button class="advanced-toggle" id="advanced-toggle" type="button" aria-expanded="false" aria-controls="advanced-panel">
+      <span>Opções avançadas</span>
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+    </button>
+
+    <div class="advanced-panel" id="advanced-panel">
+      <div class="opt-field">
+        <label class="caption" for="alias-input">Alias personalizado</label>
+        <input id="alias-input" class="opt-text" type="text" placeholder="meu-link (opcional)" maxlength="32" />
+      </div>
+      <div class="opt-field">
+        <label class="caption" for="expires-select">Expiração</label>
+        <select id="expires-select" class="opt-select">
+          <option value="">Sem expiração</option>
+          <option value="1h">1 hora</option>
+          <option value="24h">24 horas</option>
+          <option value="7d">7 dias</option>
+        </select>
+      </div>
+      <label class="opt-check"><input type="checkbox" id="one-time" /> Uso único (expira após o 1º clique)</label>
+    </div>
+
+    <!-- Componente separado: gerador de QR Code -->
+    <section class="qr-tool" id="qr-tool">
+      <h2>Gerador de QR Code</h2>
+      <p class="desc">Cole qualquer link ou texto e baixe o QR code.</p>
+      <form id="qr-form" class="qr-form" autocomplete="off">
+        <input
+          id="qr-input"
+          type="text"
+          placeholder="https://exemplo.com ou qualquer texto"
+          aria-label="Texto para o QR code"
+        />
+        <button class="primary" id="qr-btn" type="submit">Gerar QR</button>
+      </form>
+      <p class="error" id="qr-error"></p>
+      <div class="qr-result" id="qr-result">
+        <img id="qr-preview" alt="QR code gerado" />
+        <a id="qr-download" class="download" download="qrcode.png">Baixar PNG</a>
+      </div>
+    </section>
   </main>
 
   <footer>
@@ -363,6 +488,7 @@
   </footer>
 
 <script>
+  /* ---------- Encurtador ---------- */
   const form = document.getElementById('shorten-form');
   const input = document.getElementById('url-input');
   const aliasInput = document.getElementById('alias-input');
@@ -488,6 +614,67 @@
       copyBtn.textContent = 'Copiar';
       copyBtn.classList.remove('done');
     }, 1800);
+  });
+
+  /* ---------- Opções avançadas ---------- */
+  const advancedToggle = document.getElementById('advanced-toggle');
+  const advancedPanel = document.getElementById('advanced-panel');
+
+  advancedToggle.addEventListener('click', () => {
+    const open = advancedPanel.classList.toggle('open');
+    advancedToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+
+  /* ---------- Gerador de QR Code ---------- */
+  const qrForm = document.getElementById('qr-form');
+  const qrInput = document.getElementById('qr-input');
+  const qrBtn = document.getElementById('qr-btn');
+  const qrError = document.getElementById('qr-error');
+  const qrResult = document.getElementById('qr-result');
+  const qrPreview = document.getElementById('qr-preview');
+  const qrDownload = document.getElementById('qr-download');
+
+  let qrObjectURL = null;
+
+  qrForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    qrError.textContent = '';
+    qrError.classList.remove('show');
+
+    const text = qrInput.value.trim();
+    if (!text) {
+      qrError.textContent = 'Digite um link ou texto para gerar o QR code.';
+      qrError.classList.add('show');
+      qrInput.focus();
+      return;
+    }
+
+    qrBtn.disabled = true;
+    qrBtn.textContent = 'Gerando…';
+    try {
+      const res = await fetch('/api/qr', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        throw new Error((data && data.error) || 'Não foi possível gerar o QR code.');
+      }
+      const blob = await res.blob();
+      if (qrObjectURL) URL.revokeObjectURL(qrObjectURL);
+      qrObjectURL = URL.createObjectURL(blob);
+      qrPreview.src = qrObjectURL;
+      qrDownload.href = qrObjectURL;
+      qrResult.classList.add('show');
+    } catch (err) {
+      qrResult.classList.remove('show');
+      qrError.textContent = err && err.message ? err.message : 'Não foi possível gerar o QR code.';
+      qrError.classList.add('show');
+    } finally {
+      qrBtn.disabled = false;
+      qrBtn.textContent = 'Gerar QR';
+    }
   });
 </script>
 </body>
