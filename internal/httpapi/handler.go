@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -13,6 +14,9 @@ import (
 	"github.com/Fonsecax/URL-Shortener/internal/shortener"
 	"github.com/Fonsecax/URL-Shortener/internal/store"
 )
+
+//go:embed assets/index.html
+var landingPage []byte
 
 type Handler struct {
 	service    *shortener.Service
@@ -34,11 +38,18 @@ func New(service *shortener.Service, baseURL string, logger *slog.Logger, trustP
 
 func (h *Handler) Routes() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /{$}", h.landing)
 	mux.HandleFunc("GET /healthz", h.health)
 	mux.HandleFunc("POST /api/links", h.createLink)
 	mux.HandleFunc("GET /api/links/{code}", h.linkStats)
 	mux.HandleFunc("GET /{code}", h.redirect)
 	return mux
+}
+
+func (h *Handler) landing(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	_, _ = w.Write(landingPage)
 }
 
 type createLinkRequest struct {

@@ -10,6 +10,7 @@ Encurtador de URLs em Go com persistência em SQLite, códigos em Base62, redire
 
 | Método | Rota | Descrição |
 |---|---|---|
+| `GET` | `/` | Landing page (formulário para encurtar) |
 | `POST` | `/api/links` | Cria um link curto a partir de `{"url": "https://..."}` |
 | `GET` | `/{code}` | Redireciona (301) para a URL original e incrementa o contador |
 | `GET` | `/api/links/{code}` | Retorna estatísticas do link |
@@ -50,7 +51,7 @@ Variáveis de ambiente:
 | `PORT` | `8080` | Porta HTTP |
 | `DB_PATH` | `shortener.db` | Caminho do arquivo SQLite |
 | `BASE_URL` | `http://localhost:<PORT>` | Base usada para montar o `short_url` |
-| `TRUST_PROXY` | `false` | Habilita leitura de `X-Forwarded-For`/`X-Real-IP`. Ligue **somente** quando o serviço estiver atrás de um reverse proxy de confiança (ex.: nginx). |
+| `TRUST_PROXY` | `false` | Habilita leitura de `X-Forwarded-For`/`X-Real-IP`. Ligue **somente** quando o serviço estiver atrás de um reverse proxy de confiança (ex.: Traefik, nginx). |
 
 ## Testes
 
@@ -71,15 +72,15 @@ Os testes cobrem o repositório SQLite, criação/redirecionamento via `httptest
 ## Docker
 
 ```bash
-# Direto (sem compose)
+# Direto (sem compose, porta exposta em localhost)
 docker build -t url-shortener .
-docker run --rm -p 8080:8080 -v url-shortener-data:/app/data url-shortener
+docker run --rm -p 127.0.0.1:8080:8080 -v url-shortener-data:/app/data url-shortener
 
-# Ou, com docker compose (recomendado para produção):
-BASE_URL=https://seu.dominio docker compose up -d --build
+# Em produção (docker compose + Traefik):
+docker compose up -d --build
 ```
 
-O banco fica no volume `shortener-data` (persistente). Em produção, rode atrás de um reverse proxy (nginx) e mantenha `TRUST_PROXY=true` para o rate limit enxergar o IP real do cliente. O `docker-compose.yml` expõe o app **apenas em `127.0.0.1:8080`**; um exemplo de config do nginx está em [`deploy/nginx.conf`](deploy/nginx.conf).
+O `docker-compose.yml` sobe o app na rede interna `proxy` com labels do **Traefik** (HTTPS automático via Let's Encrypt **DNS-01/Cloudflare**) e expõe `shorturl.fonsecax.dev`. O banco fica no volume `shortener-data` (persistente). A configuração de referência do Traefik está em [`deploy/traefik/`](deploy/traefik/).
 
 ## Segurança
 
@@ -96,9 +97,10 @@ O banco fica no volume `shortener-data` (persistente). Em produção, rode atrá
 ```text
 .
 ├── cmd/server/            # main: configuração, servidor e shutdown gracioso
-├── internal/httpapi/      # rotas, handlers, rate limit e testes HTTP
+├── internal/httpapi/      # rotas, handlers, rate limit, testes HTTP e assets (landing page)
 ├── internal/shortener/    # validação de URL e geração de códigos
 ├── internal/store/        # repositório SQLite
+├── deploy/traefik/        # config de referência do reverse proxy (Traefik)
 ├── Dockerfile
 └── Makefile
 ```

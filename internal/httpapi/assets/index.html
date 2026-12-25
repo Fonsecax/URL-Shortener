@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Encurtador de Links — fonsecax.dev</title>
+<style>
+  :root {
+    --bg: #0a0f1e;
+    --surface: rgba(255,255,255,0.045);
+    --surface-2: rgba(255,255,255,0.08);
+    --border: rgba(255,255,255,0.10);
+    --text: #e8ecf5;
+    --muted: #94a0b8;
+    --accent-a: #6d8bff;
+    --accent-b: #22d3ee;
+    --danger: #ff6b81;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+
+  body {
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    position: relative;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Glows de fundo */
+  body::before, body::after {
+    content: "";
+    position: fixed;
+    width: 520px; height: 520px;
+    border-radius: 50%;
+    filter: blur(120px);
+    z-index: 0;
+    pointer-events: none;
+  }
+  body::before { background: #4c6bff; opacity: .40; top: -200px; left: -140px; }
+  body::after  { background: #12b8c9; opacity: .35; bottom: -220px; right: -160px; }
+
+  .wrap {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    max-width: 620px;
+    text-align: center;
+    animation: rise .6s ease both;
+  }
+
+  /* Badge */
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--muted);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 6px 12px;
+    border-radius: 999px;
+    margin-bottom: 22px;
+    backdrop-filter: blur(8px);
+  }
+  .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: #37e6a0;
+    box-shadow: 0 0 10px #37e6a0;
+    animation: pulse 2s infinite;
+  }
+
+  h1 {
+    font-size: clamp(32px, 6vw, 52px);
+    line-height: 1.08;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    margin-bottom: 14px;
+  }
+  h1 .grad {
+    background: linear-gradient(90deg, var(--accent-a), var(--accent-b));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .sub {
+    color: var(--muted);
+    font-size: clamp(15px, 2.2vw, 18px);
+    margin-bottom: 30px;
+  }
+
+  /* Form */
+  form {
+    display: flex;
+    gap: 10px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 10px;
+    backdrop-filter: blur(12px);
+    transition: border-color .2s, box-shadow .2s;
+  }
+  form:focus-within {
+    border-color: rgba(109,139,255,.6);
+    box-shadow: 0 0 0 4px rgba(109,139,255,.12);
+  }
+  input {
+    flex: 1;
+    min-width: 0;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--text);
+    font-size: 16px;
+    padding: 12px 14px;
+  }
+  input::placeholder { color: #6b768c; }
+
+  button.primary {
+    border: none;
+    cursor: pointer;
+    font-size: 15px;
+    font-weight: 700;
+    color: #08101f;
+    background: linear-gradient(90deg, var(--accent-a), var(--accent-b));
+    padding: 12px 22px;
+    border-radius: 11px;
+    transition: transform .12s, filter .2s, opacity .2s;
+    white-space: nowrap;
+  }
+  button.primary:hover { filter: brightness(1.08); }
+  button.primary:active { transform: scale(.97); }
+  button.primary:disabled { opacity: .6; cursor: default; }
+
+  .hint {
+    color: #6b768c;
+    font-size: 13px;
+    margin-top: 12px;
+  }
+
+  /* Erro */
+  .error {
+    color: var(--danger);
+    font-size: 14px;
+    margin-top: 14px;
+    display: none;
+  }
+  .error.show { display: block; animation: shake .35s; }
+
+  /* Resultado */
+  .result {
+    margin-top: 22px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 18px;
+    text-align: left;
+    opacity: 0;
+    transform: translateY(8px);
+    pointer-events: none;
+    transition: opacity .3s, transform .3s;
+    backdrop-filter: blur(12px);
+  }
+  .result.show { opacity: 1; transform: none; pointer-events: auto; }
+  .result .label {
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: .08em;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+  .result .row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .result a {
+    flex: 1;
+    min-width: 0;
+    color: var(--accent-b);
+    font-size: 17px;
+    font-weight: 700;
+    text-decoration: none;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .result a:hover { text-decoration: underline; }
+
+  button.copy {
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text);
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 9px 14px;
+    border-radius: 10px;
+    transition: background .2s, border-color .2s;
+    white-space: nowrap;
+  }
+  button.copy:hover { background: rgba(255,255,255,.14); }
+  button.copy.done { border-color: #37e6a0; color: #37e6a0; }
+
+  .result .orig {
+    margin-top: 10px;
+    font-size: 13px;
+    color: #6b768c;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Footer */
+  footer {
+    position: relative;
+    z-index: 1;
+    margin-top: 34px;
+    font-size: 13px;
+    color: #5c677d;
+  }
+  footer a { color: var(--muted); text-decoration: none; }
+  footer a:hover { color: var(--text); }
+
+  @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .4; } }
+  @keyframes shake {
+    0%,100% { transform: translateX(0); }
+    25% { transform: translateX(-5px); }
+    75% { transform: translateX(5px); }
+  }
+
+  @media (max-width: 520px) {
+    form { flex-direction: column; }
+    button.primary { width: 100%; }
+  }
+</style>
+</head>
+<body>
+  <main class="wrap">
+    <span class="badge"><span class="dot"></span> shorturl.fonsecax.dev</span>
+
+    <h1>Encurte seus links.<br><span class="grad">Simples e direto.</span></h1>
+    <p class="sub">Cole a URL longa abaixo e receba um link curtinho em segundos.</p>
+
+    <form id="shorten-form" autocomplete="off">
+      <input
+        id="url-input"
+        type="url"
+        inputmode="url"
+        placeholder="https://exemplo.com/um-link-bem-longo"
+        aria-label="URL para encurtar"
+        required
+      />
+      <button class="primary" id="submit-btn" type="submit">Encurtar →</button>
+    </form>
+    <p class="hint">Apenas links <strong>http</strong> e <strong>https</strong>. Sem cadastro.</p>
+    <p class="error" id="error"></p>
+
+    <div class="result" id="result" aria-live="polite">
+      <div class="label">Seu link curto</div>
+      <div class="row">
+        <a id="short-link" href="#" target="_blank" rel="noopener noreferrer"></a>
+        <button class="copy" id="copy-btn" type="button">Copiar</button>
+      </div>
+      <div class="orig" id="orig-url"></div>
+    </div>
+  </main>
+
+  <footer>
+    feito por <a href="https://fonsecax.dev" target="_blank" rel="noopener noreferrer">fonsecax.dev</a>
+  </footer>
+
+<script>
+  const form = document.getElementById('shorten-form');
+  const input = document.getElementById('url-input');
+  const submitBtn = document.getElementById('submit-btn');
+  const errorEl = document.getElementById('error');
+  const resultEl = document.getElementById('result');
+  const shortLinkEl = document.getElementById('short-link');
+  const origUrlEl = document.getElementById('orig-url');
+  const copyBtn = document.getElementById('copy-btn');
+
+  function showError(msg) {
+    errorEl.textContent = msg;
+    errorEl.classList.add('show');
+  }
+  function clearError() {
+    errorEl.textContent = '';
+    errorEl.classList.remove('show');
+  }
+
+  function isValidHttpUrl(value) {
+    try {
+      const u = new URL(value);
+      return u.protocol === 'http:' || u.protocol === 'https:' ? u : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async function shorten(url) {
+    const res = await fetch('/api/links', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url }),
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new Error((data && data.error) || 'Não foi possível encurtar agora. Tente novamente.');
+    }
+    return data;
+  }
+
+  function renderResult(data) {
+    shortLinkEl.textContent = data.short_url;
+    shortLinkEl.href = data.short_url;
+    origUrlEl.textContent = data.url;
+    resultEl.classList.add('show');
+    copyBtn.textContent = 'Copiar';
+    copyBtn.classList.remove('done');
+  }
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    clearError();
+
+    const raw = input.value.trim();
+    const parsed = isValidHttpUrl(raw);
+    if (!parsed) {
+      resultEl.classList.remove('show');
+      showError('Digite uma URL válida começando com http:// ou https://');
+      input.focus();
+      return;
+    }
+
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Encurtando…';
+    try {
+      const data = await shorten(parsed.href);
+      renderResult(data);
+    } catch (err) {
+      resultEl.classList.remove('show');
+      showError(err && err.message ? err.message : 'Não foi possível encurtar agora. Tente novamente.');
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Encurtar →';
+    }
+  });
+
+  copyBtn.addEventListener('click', async () => {
+    const text = shortLinkEl.textContent;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
+    copyBtn.textContent = 'Copiado ✓';
+    copyBtn.classList.add('done');
+    setTimeout(() => {
+      copyBtn.textContent = 'Copiar';
+      copyBtn.classList.remove('done');
+    }, 1800);
+  });
+</script>
+</body>
+</html>

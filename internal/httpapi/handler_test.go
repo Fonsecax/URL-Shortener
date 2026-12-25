@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 
@@ -188,6 +189,24 @@ func TestClientIP(t *testing.T) {
 			t.Fatalf("clientIP = %q, want 10.0.0.1", got)
 		}
 	})
+}
+
+func TestLandingPage(t *testing.T) {
+	handler := newTestHandler(t).Routes()
+
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/html") {
+		t.Fatalf("content-type = %q, want text/html", ct)
+	}
+	if !strings.Contains(rec.Body.String(), "Encurtar") {
+		t.Fatal("landing page body is missing expected content")
+	}
 }
 
 func TestRedirectNotFound(t *testing.T) {

@@ -1,0 +1,26 @@
+# Stack do Traefik (proxy reverso) usada na VPS.
+# Requer um arquivo ./cloudflare.env (não versionado) com:
+#   CLOUDFLARE_DNS_API_TOKEN=<token da API da Cloudflare com DNS:Edit>
+services:
+  traefik:
+    image: traefik:v3.8
+    container_name: traefik
+    restart: unless-stopped
+    env_file:
+      - ./cloudflare.env
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./traefik.yml:/etc/traefik/traefik.yml:ro
+      - traefik-letsencrypt:/letsencrypt
+    networks:
+      - proxy
+
+networks:
+  proxy:
+    name: proxy
+
+volumes:
+  traefik-letsencrypt:
