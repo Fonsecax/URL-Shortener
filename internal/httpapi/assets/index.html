@@ -94,7 +94,7 @@
   .sub {
     color: var(--muted);
     font-size: clamp(15px, 2.2vw, 18px);
-    margin-bottom: 30px;
+    margin-bottom: 10px;
   }
 
   /* Form principal (limpo) */
@@ -144,7 +144,9 @@
   .hint {
     color: #6b768c;
     font-size: 13px;
-    margin-top: 12px;
+  }
+  .hint-top {
+    margin: 0 0 26px;
   }
 
   /* Erro */
@@ -164,16 +166,12 @@
     border-radius: 16px;
     padding: 18px;
     text-align: left;
-    display: flex;
+    display: none;
     align-items: center;
     gap: 16px;
-    opacity: 0;
-    transform: translateY(8px);
-    pointer-events: none;
-    transition: opacity .3s, transform .3s;
     backdrop-filter: blur(12px);
   }
-  .result.show { opacity: 1; transform: none; pointer-events: auto; }
+  .result.show { display: flex; animation: rise .3s ease both; }
   .result-body { flex: 1; min-width: 0; }
   .result .label {
     font-size: 12px;
@@ -190,9 +188,9 @@
     font-size: 17px;
     font-weight: 700;
     text-decoration: none;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    white-space: normal;
+    word-break: break-all;
+    line-height: 1.35;
   }
   .result a:hover { text-decoration: underline; }
 
@@ -211,30 +209,12 @@
   button.copy:hover { background: rgba(255,255,255,.14); }
   button.copy.done { border-color: #37e6a0; color: #37e6a0; }
 
-  .result .orig {
-    margin-top: 10px;
-    font-size: 13px;
-    color: #6b768c;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
   .result .meta {
     margin-top: 8px;
     font-size: 12px;
     color: #8b95aa;
     min-height: 1em;
   }
-  .qr {
-    width: 96px;
-    height: 96px;
-    border-radius: 12px;
-    background: #fff;
-    padding: 6px;
-    flex-shrink: 0;
-    display: none;
-  }
-  .qr.show { display: block; }
 
   /* Botão "Opções avançadas" */
   .advanced-toggle {
@@ -294,8 +274,15 @@
   .opt-text::placeholder { color: #6b768c; }
   .opt-select { cursor: pointer; }
   .opt-select option { background: #0f1628; color: var(--text); }
-  .opt-check {
+  .opt-footer {
     grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .opt-check {
     display: inline-flex;
     align-items: center;
     gap: 8px;
@@ -305,6 +292,52 @@
     user-select: none;
   }
   .opt-check input { accent-color: #6d8bff; width: 15px; height: 15px; cursor: pointer; }
+
+  .opt-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+    margin-left: auto;
+  }
+  .apply-btn {
+    border: none;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 700;
+    color: #08101f;
+    background: linear-gradient(90deg, var(--accent-a), var(--accent-b));
+    padding: 9px 18px;
+    border-radius: 10px;
+    transition: filter .2s, transform .12s;
+    white-space: nowrap;
+  }
+  .apply-btn:hover { filter: brightness(1.08); }
+  .apply-btn:active { transform: scale(.97); }
+  .opt-feedback { font-size: 12px; color: var(--danger); min-height: 0; text-align: center; }
+
+  /* Chips das opções ativas */
+  .active-options {
+    display: none;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .active-options.show { display: flex; }
+  .chip {
+    font-size: 12px;
+    color: #cfd6e6;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 5px 11px;
+    border-radius: 999px;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .chip b { color: var(--accent-b); font-weight: 600; }
 
   /* Gerador de QR Code (componente separado) */
   .qr-tool {
@@ -346,17 +379,19 @@
 
   .qr-result {
     display: none;
-    margin-top: 14px;
+    margin-top: 16px;
+    flex-direction: column;
     align-items: center;
-    gap: 14px;
+    gap: 12px;
   }
   .qr-result.show { display: flex; }
   .qr-result img {
-    width: 120px;
-    height: 120px;
+    width: 140px;
+    height: 140px;
     background: #fff;
-    padding: 8px;
-    border-radius: 12px;
+    padding: 10px;
+    border-radius: 14px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .35);
   }
   .qr-result a.download {
     display: inline-flex;
@@ -405,8 +440,9 @@
   <main class="wrap">
     <span class="badge"><span class="dot"></span> shorturl.fonsecax.dev</span>
 
-    <h1>Encurte seus links.<br><span class="grad">Simples e direto.</span></h1>
+    <h1>Encurte seus links<br><span class="grad">Simples e direto</span></h1>
     <p class="sub">Cole a URL longa abaixo e receba um link curtinho em segundos.</p>
+    <p class="hint hint-top">Apenas links <strong>http</strong> e <strong>https</strong>. Sem cadastro.</p>
 
     <!-- Componente principal: formulário limpo -->
     <form id="shorten-form" autocomplete="off">
@@ -422,7 +458,6 @@
         <button class="primary" id="submit-btn" type="submit">Encurtar →</button>
       </div>
     </form>
-    <p class="hint">Apenas links <strong>http</strong> e <strong>https</strong>. Sem cadastro.</p>
     <p class="error" id="error"></p>
 
     <!-- Resultado -->
@@ -433,10 +468,8 @@
           <a id="short-link" href="#" target="_blank" rel="noopener noreferrer"></a>
           <button class="copy" id="copy-btn" type="button">Copiar</button>
         </div>
-        <div class="orig" id="orig-url"></div>
         <div class="meta" id="meta"></div>
       </div>
-      <img id="qr-img" class="qr" alt="QR code do link curto" />
     </div>
 
     <!-- Componente separado: opções avançadas (recolhível) -->
@@ -445,9 +478,11 @@
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
     </button>
 
+    <div class="active-options" id="active-options"></div>
+
     <div class="advanced-panel" id="advanced-panel">
       <div class="opt-field">
-        <label class="caption" for="alias-input">Alias personalizado</label>
+        <label class="caption" for="alias-input">Link personalizado</label>
         <input id="alias-input" class="opt-text" type="text" placeholder="meu-link (opcional)" maxlength="32" />
       </div>
       <div class="opt-field">
@@ -459,7 +494,13 @@
           <option value="7d">7 dias</option>
         </select>
       </div>
-      <label class="opt-check"><input type="checkbox" id="one-time" /> Uso único (expira após o 1º clique)</label>
+      <div class="opt-footer">
+        <label class="opt-check"><input type="checkbox" id="one-time" /> Uso único (expira após o 1º clique)</label>
+        <div class="opt-actions">
+          <button type="button" class="apply-btn" id="apply-options">Aplicar opções</button>
+          <span class="opt-feedback" id="opt-feedback"></span>
+        </div>
+      </div>
     </div>
 
     <!-- Componente separado: gerador de QR Code -->
@@ -498,9 +539,7 @@
   const errorEl = document.getElementById('error');
   const resultEl = document.getElementById('result');
   const shortLinkEl = document.getElementById('short-link');
-  const origUrlEl = document.getElementById('orig-url');
   const metaEl = document.getElementById('meta');
-  const qrImg = document.getElementById('qr-img');
   const copyBtn = document.getElementById('copy-btn');
 
   function showError(msg) {
@@ -537,7 +576,6 @@
   function renderResult(data) {
     shortLinkEl.textContent = data.short_url;
     shortLinkEl.href = data.short_url;
-    origUrlEl.textContent = data.url;
 
     const parts = [];
     if (data.expires_at) {
@@ -550,16 +588,12 @@
     }
     metaEl.textContent = parts.join(' · ');
 
-    qrImg.src = data.qr_url || ('/qr/' + data.code);
-    qrImg.classList.add('show');
-
     resultEl.classList.add('show');
     copyBtn.textContent = 'Copiar';
     copyBtn.classList.remove('done');
   }
 
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
+  async function doShorten() {
     clearError();
 
     const raw = input.value.trim();
@@ -581,6 +615,8 @@
 
     if (oneTimeInput.checked) payload.one_time = true;
 
+    renderActiveOptions();
+
     submitBtn.disabled = true;
     submitBtn.textContent = 'Encurtando…';
     try {
@@ -588,12 +624,16 @@
       renderResult(data);
     } catch (err) {
       resultEl.classList.remove('show');
-      qrImg.classList.remove('show');
       showError(err && err.message ? err.message : 'Não foi possível encurtar agora. Tente novamente.');
     } finally {
       submitBtn.disabled = false;
       submitBtn.textContent = 'Encurtar →';
     }
+  }
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    doShorten();
   });
 
   copyBtn.addEventListener('click', async () => {
@@ -619,10 +659,73 @@
   /* ---------- Opções avançadas ---------- */
   const advancedToggle = document.getElementById('advanced-toggle');
   const advancedPanel = document.getElementById('advanced-panel');
+  const applyOptionsBtn = document.getElementById('apply-options');
+  const optFeedback = document.getElementById('opt-feedback');
+  const activeOptionsEl = document.getElementById('active-options');
+
+  const aliasPattern = /^[A-Za-z0-9_-]{3,32}$/;
+  const reservedAliases = ['api', 'healthz', 'qr', 'admin', 'login', 'stats', 'favicon.ico', 'robots.txt'];
+
+  function escapeHtml(s) {
+    return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  function renderActiveOptions() {
+    const alias = aliasInput.value.trim();
+    const expires = expiresSelect.value;
+    const chips = [];
+
+    if (alias) {
+      chips.push('Link personalizado: <b>' + escapeHtml(alias) + '</b>');
+    }
+    if (expires) {
+      chips.push(expiresSelect.options[expiresSelect.selectedIndex].text);
+    }
+    if (oneTimeInput.checked) {
+      chips.push('Uso único');
+    }
+
+    if (chips.length === 0) {
+      activeOptionsEl.classList.remove('show');
+      activeOptionsEl.innerHTML = '';
+      return;
+    }
+    activeOptionsEl.innerHTML = chips.map((c) => '<span class="chip">' + c + '</span>').join('');
+    activeOptionsEl.classList.add('show');
+  }
 
   advancedToggle.addEventListener('click', () => {
     const open = advancedPanel.classList.toggle('open');
     advancedToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) optFeedback.textContent = '';
+  });
+
+  applyOptionsBtn.addEventListener('click', () => {
+    optFeedback.textContent = '';
+    const alias = aliasInput.value.trim();
+
+    if (alias && !aliasPattern.test(alias)) {
+      optFeedback.textContent = 'Link personalizado inválido: use 3 a 32 caracteres entre letras, números, - ou _.';
+      aliasInput.focus();
+      return;
+    }
+    if (alias && reservedAliases.includes(alias.toLowerCase())) {
+      optFeedback.textContent = 'Esse link personalizado é reservado. Escolha outro.';
+      aliasInput.focus();
+      return;
+    }
+
+    // Aplicar já gera o link com as opções escolhidas.
+    if (!isValidHttpUrl(input.value.trim())) {
+      showError('Digite uma URL válida começando com http:// ou https:// antes de aplicar as opções.');
+      input.focus();
+      return;
+    }
+
+    advancedPanel.classList.remove('open');
+    advancedToggle.setAttribute('aria-expanded', 'false');
+    renderActiveOptions();
+    doShorten();
   });
 
   /* ---------- Gerador de QR Code ---------- */
@@ -676,6 +779,17 @@
       qrBtn.textContent = 'Gerar QR';
     }
   });
+
+  /* Mantém sempre visível o início do texto em campos longos (URL/QR). */
+  function keepTextStart(el) {
+    const reset = () => { el.scrollLeft = 0; };
+    el.addEventListener('input', () => { reset(); requestAnimationFrame(reset); });
+    el.addEventListener('change', reset);
+    el.addEventListener('blur', reset);
+    el.addEventListener('focus', () => requestAnimationFrame(reset));
+  }
+  keepTextStart(input);
+  keepTextStart(qrInput);
 </script>
 </body>
 </html>

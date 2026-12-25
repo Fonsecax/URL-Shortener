@@ -23,7 +23,7 @@ const (
 var (
 	ErrInvalidURL        = errors.New("invalid URL: only http and https URLs with a host are allowed")
 	ErrInvalidAlias      = errors.New("alias inválido: use 3 a 32 caracteres entre letras, números, hífen ou underscore")
-	ErrAliasTaken        = errors.New("alias já está em uso")
+	ErrAliasTaken        = errors.New("Link já está em uso")
 	ErrInvalidExpiration = errors.New("a expiração deve estar no futuro")
 	ErrInvalidMaxClicks  = errors.New("max_clicks deve ser pelo menos 1")
 )
