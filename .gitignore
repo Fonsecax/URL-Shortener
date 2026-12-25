@@ -12,5 +12,13 @@
 coverage.out
 *.cover
 
+# Environment / secrets (never commit)
+.env
+.env.*
+*.env
+*.pem
+*.key
+acme.json
+
 # OS files
 .DS_Store

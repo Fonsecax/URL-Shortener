@@ -5,3 +5,8 @@
 *.db-wal
 coverage.out
 README.md
+
+# Environment / secrets
+.env
+.env.*
+*.env
